@@ -224,6 +224,8 @@ def commit_changes(
                         )
                 elif detected_provider == LLMProvider.OLLAMA:
                     new_api_key = "not_required"  # Ollama doesn't need API key
+                elif detected_provider == LLMProvider.LITELLM:
+                    new_api_key = os.getenv("LITELLM_API_KEY") or "litellm"
                 else:  # OpenAI
                     new_api_key = os.getenv("KIT_OPENAI_TOKEN") or os.getenv("OPENAI_API_KEY")
                     if not new_api_key:
@@ -886,6 +888,8 @@ def review_pr(
                             "Configuration error",
                             "Set KIT_ANTHROPIC_TOKEN environment variable",
                         )
+                elif detected_provider == LLMProvider.LITELLM:
+                    new_api_key = os.getenv("LITELLM_API_KEY") or "litellm"
                 else:  # OpenAI
                     new_api_key = os.getenv("KIT_OPENAI_TOKEN") or os.getenv("OPENAI_API_KEY")
                     if not new_api_key:
@@ -1367,6 +1371,8 @@ def summarize_pr(
                         )
                 elif detected_provider == LLMProvider.OLLAMA:
                     new_api_key = "not_required"  # Ollama doesn't need API key
+                elif detected_provider == LLMProvider.LITELLM:
+                    new_api_key = os.getenv("LITELLM_API_KEY") or "litellm"
                 else:  # OpenAI
                     new_api_key = os.getenv("KIT_OPENAI_TOKEN") or os.getenv("OPENAI_API_KEY")
                     if not new_api_key:

@@ -16,7 +16,7 @@ from .tree_sitter_symbol_extractor import TreeSitterSymbolExtractor
 from .vector_searcher import VectorSearcher
 
 try:
-    from .summaries import AnthropicConfig, GoogleConfig, LLMError, OpenAIConfig, Summarizer
+    from .summaries import AnthropicConfig, GoogleConfig, LiteLLMConfig, LLMError, OpenAIConfig, Summarizer
 except ImportError:
     # Allow kit to be imported even if LLM extras aren't installed.
     # Users will get an ImportError later if they try to use Summarizer.
@@ -107,7 +107,7 @@ __all__ = [
     "get_tool_schemas",
     # Conditionally add Summarizer related classes if they were imported
     *(
-        ["Summarizer", "OpenAIConfig", "AnthropicConfig", "GoogleConfig", "LLMError"]
+        ["Summarizer", "OpenAIConfig", "AnthropicConfig", "GoogleConfig", "LiteLLMConfig", "LLMError"]
         if "Summarizer" in globals()
         else []
     ),
