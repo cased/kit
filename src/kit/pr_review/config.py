@@ -16,6 +16,7 @@ class LLMProvider(Enum):
     OPENAI = "openai"
     OLLAMA = "ollama"
     GOOGLE = "google"
+    LITELLM = "litellm"
 
 
 class ReviewDepth(Enum):
@@ -68,6 +69,10 @@ def _detect_provider_from_model(model_name: str) -> Optional[LLMProvider]:
     google_patterns = ["gemini-", "gemini", "bison", "gecko", "palm"]
     if any(pattern in stripped_model for pattern in google_patterns):
         return LLMProvider.GOOGLE
+
+    # LiteLLM model patterns - models with litellm routing prefix
+    if model_lower.startswith("litellm/") or model_lower.startswith("litellm_proxy/"):
+        return LLMProvider.LITELLM
 
     # Ollama model patterns - popular models available in Ollama
     ollama_patterns = [
@@ -238,7 +243,15 @@ class ReviewConfig:
             raise ValueError(f"Unsupported LLM provider: {provider_str}. Use: {[p.value for p in LLMProvider]}")
 
         # Default models and API key environment variables
-        if provider == LLMProvider.ANTHROPIC:
+        if provider == LLMProvider.LITELLM:
+            default_model = "openai/gpt-4"
+            api_key_env = "LITELLM_API_KEY (or provider-specific env vars like OPENAI_API_KEY)"
+            config_api_key = llm_data.get("api_key")
+            if _is_placeholder_token(config_api_key):
+                config_api_key = None
+            # LiteLLM can read provider env vars directly, so api_key is optional
+            api_key = config_api_key or os.getenv("LITELLM_API_KEY") or "litellm"
+        elif provider == LLMProvider.ANTHROPIC:
             default_model = "claude-sonnet-4-5"
             api_key_env = "KIT_ANTHROPIC_TOKEN or ANTHROPIC_API_KEY"
             config_api_key = llm_data.get("api_key")
@@ -265,8 +278,8 @@ class ReviewConfig:
                 config_api_key = None  # Treat placeholder as missing
             api_key = config_api_key or os.getenv("KIT_OPENAI_TOKEN") or os.getenv("OPENAI_API_KEY")
 
-        # Ollama doesn't require API keys, so skip validation for it
-        if not api_key and provider != LLMProvider.OLLAMA:
+        # Ollama and LiteLLM don't require API keys, so skip validation for them
+        if not api_key and provider not in (LLMProvider.OLLAMA, LLMProvider.LITELLM):
             # Provide a more helpful error message based on the provider
             if provider == LLMProvider.ANTHROPIC and not (config_data.get("llm") or {}).get("provider"):
                 # User didn't specify a provider, defaulted to Anthropic
@@ -410,6 +423,14 @@ class ReviewConfig:
 
         # Add a commented-out example for local Ollama usage
         local_ollama_example = """\
+# Example LiteLLM configuration (access 100+ LLM providers via single interface):
+# llm:
+#   provider: litellm
+#   model: "anthropic/claude-sonnet-4-5"  # Or "openai/gpt-4", "bedrock/anthropic.claude-3-sonnet", etc.
+#   api_key: ""  # Optional - LiteLLM reads provider env vars (OPENAI_API_KEY, ANTHROPIC_API_KEY, etc.)
+#   api_base_url: "http://localhost:4000"  # Optional - only needed for LiteLLM proxy server
+#   max_tokens: 4000
+
 # Example Ollama configuration (completely free local AI):
 # llm:
 #   provider: ollama

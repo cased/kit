@@ -924,6 +924,121 @@ class AgenticPRReviewer(BaseReviewer):
 
         return "Analysis completed after maximum turns"
 
+    async def _run_agentic_analysis_litellm(self, initial_prompt: str) -> str:
+        """Run multi-turn agentic analysis using LiteLLM (OpenAI-compatible tool calling)."""
+        try:
+            import litellm
+        except ImportError:
+            raise RuntimeError("litellm package not installed. Run: pip install 'cased-kit[litellm]'")
+
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool["name"],
+                    "description": tool["description"],
+                    "parameters": tool["input_schema"],
+                },
+            }
+            for tool in self._get_available_tools()
+        ]
+        messages: List[Dict[str, Any]] = [{"role": "user", "content": initial_prompt}]
+
+        max_turns = self.max_turns
+        turn = 0
+
+        while turn < max_turns:
+            turn += 1
+            print(f"\U0001f916 Agentic turn {turn}...")
+
+            if turn >= max_turns - 3:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"URGENT: You are on turn {turn} of {max_turns}. You MUST finalize your review NOW using the finalize_review tool. Do not use any other tools.",
+                    }
+                )
+            elif turn >= self.finalize_threshold:
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": f"You are on turn {turn} of {max_turns}. Please finalize your review soon using the finalize_review tool with your comprehensive analysis.",
+                    }
+                )
+
+            try:
+                completion_kwargs: Dict[str, Any] = {
+                    "model": self.config.llm.model,
+                    "tools": tools,
+                    "messages": messages,
+                    "max_tokens": self.config.llm.max_tokens,
+                    "drop_params": True,
+                }
+                if self.config.llm.api_key and self.config.llm.api_key != "litellm":
+                    completion_kwargs["api_key"] = self.config.llm.api_key
+                if self.config.llm.api_base_url:
+                    completion_kwargs["api_base"] = self.config.llm.api_base_url
+
+                async def make_api_call():
+                    import asyncio
+
+                    loop = asyncio.get_event_loop()
+                    return await loop.run_in_executor(
+                        None,
+                        lambda: litellm.completion(**completion_kwargs),
+                    )
+
+                response = await retry_with_backoff(make_api_call)
+
+                # Track cost
+                input_tokens = getattr(response.usage, "prompt_tokens", 0) if response.usage else 0
+                output_tokens = getattr(response.usage, "completion_tokens", 0) if response.usage else 0
+                self.cost_tracker.track_llm_usage(
+                    self.config.llm.provider, self.config.llm.model, input_tokens, output_tokens
+                )
+
+                message = response.choices[0].message
+                messages.append({"role": "assistant", "content": message.content, "tool_calls": message.tool_calls})
+
+                if message.tool_calls:
+                    print(
+                        f"\U0001f680 Executing {len(message.tool_calls)} {'tool' if len(message.tool_calls) == 1 else 'tools'} in parallel..."
+                    )
+
+                    tool_tasks = []
+                    tool_call_info = []
+
+                    for tool_call in message.tool_calls:
+                        tool_name = tool_call.function.name
+                        tool_input = json.loads(tool_call.function.arguments)
+
+                        if tool_name == "finalize_review":
+                            final_review = tool_input.get("review_markdown", "")
+                            if final_review:
+                                return final_review
+                            return tool_input.get("analysis", "No analysis provided")
+
+                        tool_tasks.append(self._execute_tool(tool_name, tool_input))
+                        tool_call_info.append((tool_call.id, tool_name))
+
+                    results = await asyncio.gather(*tool_tasks, return_exceptions=True)
+
+                    for (tool_id, tool_name), result in zip(tool_call_info, results):
+                        if isinstance(result, Exception):
+                            result_str = f"Error: {result}"
+                        else:
+                            result_str = str(result)[:4000]
+                        messages.append({"role": "tool", "tool_call_id": tool_id, "content": result_str})
+                else:
+                    text_content = message.content or ""
+                    if text_content and turn > 1:
+                        return text_content
+
+            except Exception as e:
+                return f"Error during agentic analysis turn {turn}: {e}"
+
+        return "Analysis completed after maximum turns"
+
     async def analyze_pr_agentic(self, repo_path: str, pr_details: Dict[str, Any], files: List[Dict[str, Any]]) -> str:
         """Run agentic analysis of the PR."""
         from kit import Repository
@@ -1031,6 +1146,8 @@ Keep it focused and valuable. Begin your analysis.
                 "Please use --provider anthropic, openai, or google for agentic reviews, "
                 "or run without --agentic for standard reviews with Ollama."
             )
+        elif self.config.llm.provider == LLMProvider.LITELLM:
+            analysis = await self._run_agentic_analysis_litellm(initial_prompt)
         else:
             analysis = await self._run_agentic_analysis_openai(initial_prompt)
 

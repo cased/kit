@@ -115,6 +115,27 @@ class OllamaConfig:
         self.base_url = self.base_url.rstrip("/")
 
 
+@dataclass
+class LiteLLMConfig:
+    """Configuration for LiteLLM AI gateway access.
+
+    LiteLLM provides a unified interface to 100+ LLM providers (OpenAI, Anthropic,
+    Google, AWS Bedrock, Azure, Cohere, etc.) through a single API.
+
+    Model format uses LiteLLM's routing syntax, e.g.:
+      - "openai/gpt-4" or just "gpt-4"
+      - "anthropic/claude-3-opus-20240229"
+      - "bedrock/anthropic.claude-3-sonnet-20240229-v1:0"
+      - "vertex_ai/gemini-pro"
+    """
+
+    model: str = "openai/gpt-4"
+    api_key: Optional[str] = field(default=None)
+    api_base: Optional[str] = field(default=None)
+    max_tokens: int = 1000
+    drop_params: bool = True
+
+
 # todo: make configurable
 MAX_CODE_LENGTH_CHARS = 50000  # Max characters for a single function/class summary
 MAX_FILE_SUMMARIZE_CHARS = 25000  # Max characters for file content in summarize_file
@@ -157,7 +178,7 @@ class Summarizer:
     """Provides methods to summarize code using a configured LLM."""
 
     _tokenizer_cache: Dict[str, Any] = {}  # Cache for tiktoken encoders
-    config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig]]
+    config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig, LiteLLMConfig]]
     repo: "Repository"
     _llm_client: Optional[Any]  # type: ignore
 
@@ -305,7 +326,7 @@ class Summarizer:
     def __init__(
         self,
         repo: "Repository",
-        config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig]] = None,
+        config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig, LiteLLMConfig]] = None,
         llm_client: Optional[Any] = None,
     ):
         """
@@ -510,6 +531,31 @@ class Summarizer:
                 except Exception as e:
                     logger.warning(f"Ollama API error for {file_path}: {e}")
                     summary = f"Summary generation failed: Ollama API error ({e})"
+            elif isinstance(self.config, LiteLLMConfig):
+                try:
+                    import litellm
+                except ImportError:
+                    raise LLMError("litellm package not installed. Run: pip install 'cased-kit[litellm]'")
+
+                messages_for_api = [
+                    {"role": "system", "content": system_prompt_text},
+                    {"role": "user", "content": user_prompt_text},
+                ]
+                completion_kwargs: Dict[str, Any] = {
+                    "model": self.config.model,
+                    "messages": messages_for_api,
+                    "max_tokens": self.config.max_tokens,
+                    "drop_params": self.config.drop_params,
+                }
+                if self.config.api_key:
+                    completion_kwargs["api_key"] = self.config.api_key
+                if self.config.api_base:
+                    completion_kwargs["api_base"] = self.config.api_base
+
+                response = litellm.completion(**completion_kwargs)
+                summary = response.choices[0].message.content
+                if response.usage:
+                    logger.debug(f"LiteLLM API usage for {file_path}: {response.usage}")
             else:
                 # This should never happen with our current logic, but as a safeguard
                 raise LLMError(f"Unsupported LLM configuration type: {type(self.config) if self.config else None}")
@@ -679,6 +725,31 @@ class Summarizer:
                 except Exception as e:
                     logger.warning(f"Ollama API error for {function_name} in {file_path}: {e}")
                     summary = f"Summary generation failed: Ollama API error ({e})"
+            elif isinstance(self.config, LiteLLMConfig):
+                try:
+                    import litellm
+                except ImportError:
+                    raise LLMError("litellm package not installed. Run: pip install 'cased-kit[litellm]'")
+
+                messages_for_api = [
+                    {"role": "system", "content": system_prompt_text},
+                    {"role": "user", "content": user_prompt_text},
+                ]
+                completion_kwargs: Dict[str, Any] = {
+                    "model": self.config.model,
+                    "messages": messages_for_api,
+                    "max_tokens": self.config.max_tokens,
+                    "drop_params": self.config.drop_params,
+                }
+                if self.config.api_key:
+                    completion_kwargs["api_key"] = self.config.api_key
+                if self.config.api_base:
+                    completion_kwargs["api_base"] = self.config.api_base
+
+                response = litellm.completion(**completion_kwargs)
+                summary = response.choices[0].message.content
+                if response.usage:
+                    logger.debug(f"LiteLLM API usage for {function_name} in {file_path}: {response.usage}")
             else:
                 # This should never happen with our current logic, but as a safeguard
                 raise LLMError(f"Unsupported LLM configuration type: {type(self.config) if self.config else None}")
@@ -846,6 +917,31 @@ class Summarizer:
                 except Exception as e:
                     logger.warning(f"Ollama API error for {class_name} in {file_path}: {e}")
                     summary = f"Summary generation failed: Ollama API error ({e})"
+            elif isinstance(self.config, LiteLLMConfig):
+                try:
+                    import litellm
+                except ImportError:
+                    raise LLMError("litellm package not installed. Run: pip install 'cased-kit[litellm]'")
+
+                messages_for_api = [
+                    {"role": "system", "content": system_prompt_text},
+                    {"role": "user", "content": user_prompt_text},
+                ]
+                completion_kwargs: Dict[str, Any] = {
+                    "model": self.config.model,
+                    "messages": messages_for_api,
+                    "max_tokens": self.config.max_tokens,
+                    "drop_params": self.config.drop_params,
+                }
+                if self.config.api_key:
+                    completion_kwargs["api_key"] = self.config.api_key
+                if self.config.api_base:
+                    completion_kwargs["api_base"] = self.config.api_base
+
+                response = litellm.completion(**completion_kwargs)
+                summary = response.choices[0].message.content
+                if response.usage:
+                    logger.debug(f"LiteLLM API usage for {class_name} in {file_path}: {response.usage}")
             else:
                 # This should never happen with our current logic, but as a safeguard
                 raise LLMError(f"Unsupported LLM configuration type: {type(self.config) if self.config else None}")

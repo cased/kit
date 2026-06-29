@@ -8,6 +8,7 @@ from typing import Optional, Union
 from kit.summaries import (
     AnthropicConfig,
     GoogleConfig,
+    LiteLLMConfig,
     LLMError,
     OllamaConfig,
     OpenAIConfig,
@@ -29,7 +30,7 @@ class ResearchResult:
 class DeepResearch:
     """LLM-based research for comprehensive answers."""
 
-    def __init__(self, config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig]] = None):
+    def __init__(self, config: Optional[Union[OpenAIConfig, AnthropicConfig, GoogleConfig, OllamaConfig, LiteLLMConfig]] = None):
         """Initialize with LLM config."""
         self.config = config
         self._llm_client = None
@@ -65,6 +66,14 @@ class DeepResearch:
 
         elif isinstance(self.config, OllamaConfig):
             self._llm_client = "ollama"
+
+        elif isinstance(self.config, LiteLLMConfig):
+            try:
+                import litellm
+
+                self._llm_client = litellm
+            except ImportError:
+                raise LLMError("litellm package not installed. Run: pip install 'cased-kit[litellm]'")
 
     def research(self, query: str) -> ResearchResult:
         """
@@ -146,6 +155,26 @@ Be thorough but concise. Focus on accuracy and usefulness."""
                     answer = response.json().get("response", "No response from Ollama")
                 else:
                     answer = f"Ollama error: {response.status_code}"
+            elif isinstance(self.config, LiteLLMConfig):
+                completion_kwargs = {
+                    "model": self.config.model,
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "max_tokens": self.config.max_tokens,
+                    "drop_params": self.config.drop_params,
+                }
+                if self.config.api_key:
+                    completion_kwargs["api_key"] = self.config.api_key
+                if self.config.api_base:
+                    completion_kwargs["api_base"] = self.config.api_base
+
+                response = self._llm_client.completion(**completion_kwargs)
+                answer = response.choices[0].message.content
+
+                if not answer:
+                    answer = "The LLM returned an empty response. Please try again."
             else:
                 answer = "No LLM configured."
 

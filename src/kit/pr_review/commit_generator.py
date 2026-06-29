@@ -130,6 +130,8 @@ Generate only the commit message, nothing else."""
             message = await self._generate_with_google(commit_prompt)
         elif self.config.llm.provider == LLMProvider.OLLAMA:
             message = await self._generate_with_ollama(commit_prompt)
+        elif self.config.llm.provider == LLMProvider.LITELLM:
+            message = await self._generate_with_litellm(commit_prompt)
         else:
             message = await self._generate_with_openai(commit_prompt)
 
@@ -248,6 +250,40 @@ Generate only the commit message, nothing else."""
             )
 
             return response if response else "Update files"
+
+        except Exception as e:
+            return f"Update files (error: {e})"
+
+    async def _generate_with_litellm(self, prompt: str) -> str:
+        """Generate commit message using LiteLLM."""
+        try:
+            import litellm
+        except ImportError:
+            return "Update files (error: litellm not installed)"
+
+        try:
+            completion_kwargs: Dict[str, Any] = {
+                "model": self.config.llm.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": 200,
+                "drop_params": True,
+            }
+            if self.config.llm.api_key and self.config.llm.api_key != "litellm":
+                completion_kwargs["api_key"] = self.config.llm.api_key
+            if self.config.llm.api_base_url:
+                completion_kwargs["api_base"] = self.config.llm.api_base_url
+
+            response = await asyncio.to_thread(litellm.completion, **completion_kwargs)
+
+            # Track cost
+            input_tokens = getattr(response.usage, "prompt_tokens", 0) if response.usage else 0
+            output_tokens = getattr(response.usage, "completion_tokens", 0) if response.usage else 0
+            self.cost_tracker.track_llm_usage(
+                self.config.llm.provider, self.config.llm.model, input_tokens, output_tokens
+            )
+
+            content = response.choices[0].message.content
+            return content if content is not None else "Update files"
 
         except Exception as e:
             return f"Update files (error: {e})"

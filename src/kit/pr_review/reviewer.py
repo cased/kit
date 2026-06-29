@@ -183,6 +183,8 @@ class PRReviewer(BaseReviewer):
             analysis = await self._analyze_with_google_enhanced(analysis_prompt)
         elif self.config.llm.provider == LLMProvider.OLLAMA:
             analysis = await self._analyze_with_ollama_enhanced(analysis_prompt)
+        elif self.config.llm.provider == LLMProvider.LITELLM:
+            analysis = await self._analyze_with_litellm_enhanced(analysis_prompt)
         else:
             analysis = await self._analyze_with_openai_enhanced(analysis_prompt)
 
@@ -335,6 +337,40 @@ class PRReviewer(BaseReviewer):
 
         except Exception as e:
             return f"Error during enhanced Ollama analysis: {e}"
+
+    async def _analyze_with_litellm_enhanced(self, enhanced_prompt: str) -> str:
+        """Analyze using LiteLLM with enhanced kit context."""
+        try:
+            import litellm
+        except ImportError:
+            return "Error: litellm package not installed. Run: pip install 'cased-kit[litellm]'"
+
+        try:
+            completion_kwargs: Dict[str, Any] = {
+                "model": self.config.llm.model,
+                "messages": [{"role": "user", "content": enhanced_prompt}],
+                "max_tokens": self.config.llm.max_tokens,
+                "drop_params": True,
+            }
+            if self.config.llm.api_key and self.config.llm.api_key != "litellm":
+                completion_kwargs["api_key"] = self.config.llm.api_key
+            if self.config.llm.api_base_url:
+                completion_kwargs["api_base"] = self.config.llm.api_base_url
+
+            response = await asyncio.to_thread(litellm.completion, **completion_kwargs)
+
+            # Track cost
+            input_tokens = getattr(response.usage, "prompt_tokens", 0) if response.usage else 0
+            output_tokens = getattr(response.usage, "completion_tokens", 0) if response.usage else 0
+            self.cost_tracker.track_llm_usage(
+                self.config.llm.provider, self.config.llm.model, input_tokens, output_tokens
+            )
+
+            content = response.choices[0].message.content
+            return content if content is not None else "No response content"
+
+        except Exception as e:
+            return f"Error during enhanced LLM analysis: {e}"
 
     def review_pr(self, pr_input: str) -> str:
         """Review a PR with intelligent analysis."""
@@ -788,6 +824,8 @@ class PRReviewer(BaseReviewer):
             analysis = await self._analyze_with_google_enhanced(analysis_prompt)
         elif self.config.llm.provider == LLMProvider.OLLAMA:
             analysis = await self._analyze_with_ollama_enhanced(analysis_prompt)
+        elif self.config.llm.provider == LLMProvider.LITELLM:
+            analysis = await self._analyze_with_litellm_enhanced(analysis_prompt)
         else:
             analysis = await self._analyze_with_openai_enhanced(analysis_prompt)
 

@@ -9,6 +9,7 @@ from kit.llm_client_factory import (
     create_client_from_config,
     create_client_from_review_config,
     create_google_client,
+    create_litellm_client,
     create_ollama_client,
     create_openai_client,
 )
@@ -235,4 +236,75 @@ class TestCreateClientFromReviewConfig:
             result = create_client_from_review_config(config, session=mock_session)
 
             mock_create.assert_called_once_with("http://localhost:11434", "llama3", mock_session)
+            assert result == mock_client
+
+
+class TestCreateLiteLLMClient:
+    """Tests for create_litellm_client function."""
+
+    def test_creates_client(self):
+        """Test creating LiteLLM client returns the litellm module."""
+        with patch.dict("sys.modules", {"litellm": MagicMock()}):
+            result = create_litellm_client()
+            assert result is not None
+
+    def test_creates_client_with_params(self):
+        """Test creating LiteLLM client with api_key and api_base."""
+        with patch.dict("sys.modules", {"litellm": MagicMock()}):
+            result = create_litellm_client(api_key="test-key", api_base="http://localhost:4000")
+            assert result is not None
+
+
+class TestCreateLiteLLMClientFromConfig:
+    """Tests for create_client_from_config with LiteLLMConfig."""
+
+    def test_creates_litellm_client_from_config(self):
+        """Test creating client from LiteLLMConfig."""
+        from kit.summaries import LiteLLMConfig
+
+        with patch("kit.llm_client_factory.create_litellm_client") as mock_create:
+            mock_client = MagicMock()
+            mock_create.return_value = mock_client
+
+            config = LiteLLMConfig(model="openai/gpt-4", api_key="test-key", api_base="http://localhost:4000")
+            result = create_client_from_config(config)
+
+            mock_create.assert_called_once_with("test-key", "http://localhost:4000")
+            assert result == mock_client
+
+    def test_creates_litellm_client_from_config_no_key(self):
+        """Test creating client from LiteLLMConfig without api_key."""
+        from kit.summaries import LiteLLMConfig
+
+        with patch("kit.llm_client_factory.create_litellm_client") as mock_create:
+            mock_client = MagicMock()
+            mock_create.return_value = mock_client
+
+            config = LiteLLMConfig(model="anthropic/claude-3-opus-20240229")
+            result = create_client_from_config(config)
+
+            mock_create.assert_called_once_with(None, None)
+            assert result == mock_client
+
+
+class TestCreateLiteLLMClientFromReviewConfig:
+    """Tests for create_client_from_review_config with LITELLM provider."""
+
+    def test_creates_litellm_client_from_review_config(self):
+        """Test creating client from LLMConfig with LITELLM provider."""
+        from kit.pr_review.config import LLMConfig, LLMProvider
+
+        with patch("kit.llm_client_factory.create_litellm_client") as mock_create:
+            mock_client = MagicMock()
+            mock_create.return_value = mock_client
+
+            config = LLMConfig(
+                provider=LLMProvider.LITELLM,
+                api_key="test-key",
+                model="openai/gpt-4",
+                api_base_url="http://localhost:4000",
+            )
+            result = create_client_from_review_config(config)
+
+            mock_create.assert_called_once_with("test-key", "http://localhost:4000")
             assert result == mock_client

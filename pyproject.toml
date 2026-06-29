@@ -95,9 +95,13 @@ ml = [
     "sentence-transformers>=2.2.0",  # For VectorSearcher and DocstringIndexer
     "chromadb>=1.0.0",  # Vector database for semantic search (1.0+ required for Cloud)
 ]
+litellm = [
+    "litellm>=1.80.0,<1.87.0",  # LiteLLM AI gateway for 100+ LLM providers
+]
 all = [
     "sentence-transformers>=2.2.0",
     "chromadb>=1.0.0",
+    "litellm>=1.80.0,<1.87.0",
 ]
 
 [tool.ruff]
