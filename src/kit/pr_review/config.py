@@ -239,7 +239,7 @@ class ReviewConfig:
 
         # Default models and API key environment variables
         if provider == LLMProvider.ANTHROPIC:
-            default_model = "claude-sonnet-4-5"
+            default_model = "claude-sonnet-4-6"
             api_key_env = "KIT_ANTHROPIC_TOKEN or ANTHROPIC_API_KEY"
             config_api_key = llm_data.get("api_key")
             if _is_placeholder_token(config_api_key):
@@ -363,7 +363,7 @@ class ReviewConfig:
             "github": {"token": "ghp_your_token_here", "base_url": "https://api.github.com"},
             "llm": {
                 "provider": "anthropic",  # or "openai", "google"
-                "model": "claude-sonnet-4-5",  # or "gpt-4.1", "gemini-2.5-flash"
+                "model": "claude-sonnet-4-6",  # or "gpt-4.1", "gemini-2.5-flash"
                 "api_key": "sk-your_api_key_here",
                 "max_tokens": 4000,
                 # For custom OpenAI compatible providers (e.g., Together AI, OpenRouter, etc.)
@@ -390,7 +390,7 @@ class ReviewConfig:
                 "agentic_finalize_threshold": 15,  # Start encouraging finalization at this turn
                 # "custom_pricing": {
                 #     "anthropic": {
-                #         "claude-sonnet-4-5": {
+                #         "claude-sonnet-4-6": {
                 #             "input_per_million": 3.00,
                 #             "output_per_million": 15.00
                 #         }
